@@ -1,9 +1,9 @@
 <!--
 CATATAN PENULIS (HAPUS BLOK KOMENTAR INI SAAT MEMINDAHKAN KE WORD / LATEX):
-1. Draf ini disusun agar 100% BERDIRI SENDIRI sebagai laporan akademik formal tanpa menyebut nama file internal notebook, kode variabel, ataupun peringkat eksternal.
-2. Seluruh angka utama (split dataset, parameter model, epoch, metrik uji, dan studi ablasi) adalah DATA ASLI dari hasil eksperimen Anda.
-3. Bagian bertanda `⚠️ [DATA DUMMY — WAJIB DIGANTI DATA ASLI]` berisi placeholder sementara untuk data yang belum diekspor (biodata, link repositori, spesifikasi GPU/durasi Colab, pecahan sel off-diagonal 4×4 Daun Scratch, ROC-AUC, beberapa nama berkas error, dan analisis visual Grad-CAM).
-4. Kotak `[TEMPAT GAMBAR X.Y]` menandai posisi persis penempelan gambar hasil ekspor notebook ke dokumen akhir.
+1. Draf ini disusun agar 100% BERDIRI SENDIRI sebagai laporan akademik formal tanpa menyebut nama file internal eksperimen maupun peringkat eksternal.
+2. Seluruh angka dataset, hyperparameter, waktu latih, inferensi, ROC-AUC, per-class metrics, confusion matrix (termasuk matriks 4×4 Daun), daftar berkas error, dan analisis Grad-CAM untuk 8 eksperimen yang telah selesai merupakan DATA ASLI dari folder ekspor hasil eksperimen (`PACD_2026_Outputs`).
+3. Satu eksperimen tersisa (`ConvNeXt-Tiny From Scratch` pada dataset `Buah`) ditandai `[MENUNGGU EKSEKUSI FINAL]` agar tinggal diisi setelah proses pelatihan selesai; bagian identitas kelompok, link repositori, serta versi pustaka/RAM Colab ditandai `⚠️ [DATA DUMMY]` untuk dilengkapi sesuai sesi Anda.
+4. Kotak `[TEMPAT GAMBAR X.Y]` menandai posisi penempelan gambar dari folder `PACD_2026_Outputs` ke dokumen akhir.
 -->
 
 <div align="center">
@@ -86,7 +86,7 @@ Untuk menguji efektivitas berbagai pendekatan modern pada ketiga karakter citra 
 
 ### 1.3 Tujuan Proyek
 1. Merancang sistem pra-pemrosesan dan augmentasi adaptif yang mampu menjaga geometri objek pipih (`8.5:1`), mencegah kebocoran data (*data leakage*), dan mempertahankan keaslian sinyal warna pada tugas kematangan.
-2. Mengevaluasi serta membandingkan akurasi, stabilitas konvergensi, dan kemampuan generalisasi antara pendekatan *Self-Supervised Transfer Learning* (`DINOv3-ConvNeXt-Tiny`), pelatihan dari nol (`ConvNeXt-Tiny From Scratch`), dan arsitektur hibrida (`Next-ViT-Small`) pada ketiga dataset mangrove.
+2. Mengevaluasi serta membandingkan akurasi, stabilitas konvergensi, efisiensi waktu latih/inferensi, dan kemampuan generalisasi antara pendekatan *Self-Supervised Transfer Learning* (`DINOv3-ConvNeXt-Tiny`), pelatihan dari nol (`ConvNeXt-Tiny From Scratch`), dan arsitektur hibrida (`Next-ViT-Small`) pada ketiga dataset mangrove.
 3. Menganalisis dinamika kegagalan konvergensi (*mode collapse*) pada pelatihan *from scratch* melalui studi ablasi serta meninjau pola kesalahan prediksi dan fokus aktivasi visual model menggunakan *Grad-CAM*.
 
 ---
@@ -94,16 +94,14 @@ Untuk menguji efektivitas berbagai pendekatan modern pada ketiga karakter citra 
 ## BAB II — PENDEKATAN DAN PERANCANGAN SISTEM *(Approach & Design)*
 
 ### 2.1 Lingkungan Komputasi (*Technology & Hardware*)
-Seluruh proses pelatihan, validasi, dan pengujian model dilakukan pada platform **Google Colaboratory** berbasis akselerasi GPU menggunakan bahasa pemrograman Python serta kerangka kerja PyTorch dan `timm`.
+Seluruh proses pelatihan, validasi, dan pengujian model dilakukan pada platform **Google Colaboratory** berbasis akselerasi GPU **`NVIDIA Tesla T4`** menggunakan bahasa pemrograman Python serta kerangka kerja PyTorch dan `timm`.
 
-> ⚠️ **[DATA DUMMY — WAJIB DIGANTI DENGAN HASIL LOG HARDWARE COLAB ASLI]**
-
-| Komponen | Spesifikasi *(Sementara Dummy — Sesuaikan dari Runtime Colab)* | Keterangan |
+| Komponen | Spesifikasi | Keterangan |
 | :--- | :--- | :--- |
 | **Platform Komputasi** | Google Colaboratory | Lingkungan eksekusi cloud berbasis GPU |
-| **GPU & Memori Video** | `NVIDIA Tesla T4 (15 GB VRAM)` *(DUMMY — isi T4 / L4 / A100 asli)* | Akselerator pelatihan & inferensi |
-| **CPU & RAM Sistem** | `Intel Xeon @ 2.20GHz, 12.7 GB RAM` *(DUMMY)* | Pemrosesan I/O dataset |
-| **Pustaka Utama** | `PyTorch 2.x`, `timm`, `torchvision`, `scikit-learn`, `OpenCV`, `Pillow` *(DUMMY — isi versi eksak)* | Pemodelan arsitektur, transformasi citra, dan evaluasi |
+| **GPU Akselerator** | **`NVIDIA Tesla T4`** *(DATA ASLI)* | Tercatat pada metadata seluruh eksperimen |
+| **CPU & RAM Sistem** | `Intel Xeon, ~12.7 GB RAM` ⚠️ *(Lengkapi dari `env_specs.json`)* | Pemrosesan I/O dataset |
+| **Pustaka Utama** | `PyTorch`, `timm`, `torchvision`, `scikit-learn`, `OpenCV`, `Pillow` ⚠️ *(Isi versi eksak dari `env_specs.json`)* | Pemodelan arsitektur, transformasi citra, dan evaluasi |
 
 ### 2.2 Deskripsi dan Pembagian Dataset (*Dataset & Data Splitting*)
 Setiap dataset telah dipisahkan ke dalam himpunan latih awal (*Data Latih*) dan himpunan uji independen (*Data Uji*). Sebelum pelatihan dimulai, dilakukan tiga langkah kurasi data guna menjamin validitas ilmiah:
@@ -135,23 +133,23 @@ Setiap dataset telah dipisahkan ke dalam himpunan latih awal (*Data Latih*) dan 
 Berbeda dari pengubahan ukuran (*resize*) langsung yang dapat merusak proporsi objek, seluruh citra diproses menggunakan metode **Letterbox Padding**: sisi terpanjang citra diskalakan proporsional ke dimensi target (`256×256` atau `384×384` piksel) menggunakan interpolasi bikubik, lalu sisa bidang tepi diisi padding simetris agar rasio aspek alami objek tetap utuh.
 
 Setiap dataset memperoleh konfigurasi pra-pemrosesan dan augmentasi *on-the-fly* (hanya diterapkan pada *Training Set*) yang disesuaikan dengan domain visualnya:
-- **Dataset Buah**: Mengingat latar foto studio berwarna gelap dan propagul sangat pipih (`~720×84` px), digunakan padding hitam `(0,0,0)` dengan *horizontal flip* (`p=0.5`) dan variasi kecerahan/kontras ringan (`0.1`). Khusus skema *From Scratch*, ditambahkan *vertical flip* dan rotasi terbatas `±5°` untuk memperkaya variasi tanpa memotong ujung propagul.
-- **Dataset Daun**: Karena daun difoto di atas latar kertas terang dan dapat memiliki berbagai sudut orientasi, digunakan **padding adaptif berbasis warna median tepi gambar** serta rotasi acak penuh **`±180°`** yang sudut kosongnya ikut diisi warna latar tepi, disertai flip horizontal/vertikal dan variasi warna ringan (`0.1`).
-- **Dataset Kematangan**: Mengingat warna merupakan indikator biologis utama penentu kematangan, **augmentasi pergeseran warna (*color jitter*) dinonaktifkan sepenuhnya** agar rona hijau dan kuning kecokelatan tetap murni. Transformasi hanya mencakup padding hitam, flip horizontal, serta transformasi afine ringan (rotasi `±10°`, translasi `5%`, dan skala `0.95–1.05`).
+- **Dataset Buah**: Mengingat latar foto studio berwarna gelap dan propagul sangat pipih (`~720×84` px), seluruh arsitektur menggunakan resolusi seragam **`384×384`** agar tinggi objek tetap terwakili memadai pada peta fitur akhir, padding hitam `(0,0,0)`, serta augmentasi yang diseragamkan meliputi *horizontal flip* (`p=0.5`), *vertical flip* (`p=0.5`), rotasi ringan `±5°`, dan variasi kecerahan/kontras ringan (`0.1, 0.1, 0.0`).
+- **Dataset Daun**: Karena daun difoto di atas latar kertas terang dan dapat memiliki berbagai sudut orientasi, digunakan **padding adaptif berbasis warna median tepi gambar** (`pad_mode = edge`) serta rotasi acak penuh **`±180°`** yang sudut kosongnya ikut diisi warna latar tepi, disertai flip horizontal/vertikal (`p=0.5`) dan variasi kecerahan, kontras, serta saturasi ringan (`0.1, 0.1, 0.1`).
+- **Dataset Kematangan**: Mengingat warna merupakan indikator biologis utama penentu kematangan, **augmentasi pergeseran warna (*color jitter*) dinonaktifkan sepenuhnya** agar rona hijau dan kuning kecokelatan tetap murni. Transformasi pada resolusi `384×384` hanya mencakup padding hitam, flip horizontal (`p=0.5`), serta transformasi afine ringan (rotasi `±10°`, translasi `5%`, dan skala `0.95–1.05`).
 
-Selanjutnya, seluruh citra dikonversi menjadi tensor dan dinormalisasi menggunakan nilai *mean* dan *standar deviasi* standar yang sesuai dengan konfigurasi *pretraining* masing-masing model (`ImageNet` untuk *From Scratch* dan *Next-ViT-Small*, serta statistik bawaan *DINOv3* untuk `DINOv3-ConvNeXt-Tiny`). Untuk menangani ketidakseimbangan jumlah sampel latih pada dataset `Buah` (`245` vs `679`) dan `Kematangan` (`544` vs `444`), digunakan teknik *Weighted Random Sampling* atau pembobotan kelas (*Class Weights*) pada fungsi *loss*.
+Selanjutnya, seluruh citra dikonversi menjadi tensor dan dinormalisasi menggunakan nilai *mean* dan *standar deviasi* standar yang sesuai dengan konfigurasi *pretraining* masing-masing model (`ImageNet` untuk *From Scratch* dan *Next-ViT-Small*, serta statistik bawaan *DINOv3* untuk `DINOv3-ConvNeXt-Tiny`). Untuk menangani ketidakseimbangan jumlah sampel latih pada dataset `Buah` (`245` vs `679`) dan `Kematangan` (`544` vs `444`), digunakan teknik pembobotan kelas (*Class Weights*) atau *Weighted Random Sampling*.
 
 #### Tabel 2.2 Ringkasan Konfigurasi Pra-pemrosesan & Augmentasi per Dataset *(DATA ASLI)*
 
 | Parameter | Dataset Buah | Dataset Daun | Dataset Kematangan |
 | :--- | :--- | :--- | :--- |
-| **Resolusi Input** | `256×256` (`DINOv3`), `384×384` (`Scratch`, `Next-ViT`) | `256×256` (`DINOv3`, `Scratch`), `384×384` (`Next-ViT`) | `384×384` (Seluruh Model) |
+| **Resolusi Input** | `384×384` (Seluruh Model) | `256×256` (`DINOv3`, `Scratch`), `384×384` (`Next-ViT`) | `384×384` (Seluruh Model) |
 | **Metode Resize** | *Letterbox Padding* (Jaga Rasio Aspek) | *Letterbox Padding* (Jaga Rasio Aspek) | *Letterbox Padding* (Jaga Rasio Aspek) |
 | **Warna Padding** | Hitam `(0, 0, 0)` | Warna Median Tepi Citra | Hitam `(0, 0, 0)` |
-| **Flip Acak** | Horizontal (`0.5`) *(+ Vertikal pada Scratch)* | Horizontal (`0.5`) & Vertikal (`0.5`) | Horizontal (`0.5`) |
-| **Rotasi / Afine** | `0°` *(`±5°` pada Scratch)* | Rotasi Penuh `±180°` (Isi Tepi) | Afine (`±10°`, geser `5%`, skala `0.95–1.05`) |
-| **Variasi Warna** | Kecerahan & Kontras (`0.1`) | Kecerahan, Kontras & Saturasi (`0.1`) | **Dinonaktifkan** *(Warna Murni)* |
-| **Penyeimbang Kelas** | *Weighted Sampler* / *Class Weights* | Tidak diperlukan *(Seimbang)* | *Class Weights* |
+| **Flip Acak** | Horizontal (`0.5`) & Vertikal (`0.5`) | Horizontal (`0.5`) & Vertikal (`0.5`) | Horizontal (`0.5`) |
+| **Rotasi / Afine** | Rotasi `±5°` | Rotasi Penuh `±180°` (Isi Tepi) | Afine (`±10°`, geser `5%`, skala `0.95–1.05`) |
+| **Variasi Warna** | Kecerahan & Kontras (`0.1, 0.1, 0.0`) | Kecerahan, Kontras & Saturasi (`0.1, 0.1, 0.1`) | **Dinonaktifkan** *(Warna Murni)* |
+| **Penyeimbang Kelas** | *Class Weights* (`DINOv3`, `Scratch`) / *Sampler* (`Next-ViT`) | Tidak diperlukan *(Seimbang)* | *Class Weights* |
 
 > **[TEMPAT GAMBAR 2.2]**  
 > *Tempelkan grid perbandingan Before vs After pra-pemrosesan & augmentasi (`preprocess_preview_all.png`).*  
@@ -160,7 +158,7 @@ Selanjutnya, seluruh citra dikonversi menjadi tensor dan dinormalisasi menggunak
 ### 2.4 Arsitektur Sistem dan Perbandingan Model (*System Architecture & Modeling*)
 
 #### A. Alur Kerja Sistem Terpadu
-Secara menyeluruh, sistem klasifikasi dibangun dalam alur terstandar mulai dari pemisahan data terstratifikasi, pra-pemrosesan spesifik domain, pelatihan paralel terhadap tiga kandidat arsitektur, pemilihan bobot terbaik berdasarkan *Validation Macro F1-Score*, hingga evaluasi akhir pada *Data Uji* yang belum pernah dilihat model.
+Secara menyeluruh, sistem klasifikasi dibangun dalam alur terstandar mulai dari pemisahan data terstratifikasi, pra-pemrosesan spesifik domain, pelatihan terhadap tiga kandidat arsitektur, pemilihan bobot terbaik berdasarkan *Validation Macro F1-Score*, hingga evaluasi akhir pada *Data Uji* yang belum pernah dilihat model.
 
 > **[TEMPAT GAMBAR 2.3]**  
 > *Tempelkan diagram alur arsitektur sistem end-to-end (`system_architecture.png`).*  
@@ -170,19 +168,19 @@ Secara menyeluruh, sistem klasifikasi dibangun dalam alur terstandar mulai dari 
 
 Proyek ini tidak hanya membandingkan skor akhir, melainkan mengevaluasi tiga mekanisme ekstraksi fitur dan paradigma pembelajaran yang berbeda secara arsitektural:
 
-1. **`ConvNeXt-Tiny` (Fondasi *Modern Pure CNN* — `~27.82` Juta Parameter)**  
+1. **`ConvNeXt-Tiny` (Fondasi *Modern Pure CNN* — `27.82` Juta Parameter)**  
    Diperkenalkan oleh Liu et al. (2022), `ConvNeXt` memodernisasi jaringan konvolusi klasik (`ResNet`) dengan mengadopsi prinsip desain makro dan mikro dari *Vision Transformer* (khususnya `Swin Transformer`) tanpa menggunakan lapisan *self-attention*:
    - **Struktur Hierarkis 4 Tahap**: Dimulai dari *Patchify Stem* (`konvolusi 4×4, stride 4`) yang langsung memampatkan citra masukan menjadi peta fitur awal, diikuti empat tahap (*stages*) berdimensi kanal **`(96, 192, 384, 768)`** dengan kedalaman blok **`(3, 3, 9, 3)`**.
    - **Konvolusi *Depthwise* Kernel Besar (`7×7`)**: Menggantikan kernel konvolusi kecil `3×3` standar agar setiap blok mampu menangkap konteks spasial jauh lebih luas sambil mempertahankan efisiensi *inductive bias* konvolusi 2D terhadap tepi dan tekstur.
    - **Desain Mikro Modern**: Menggunakan struktur *Inverted Bottleneck* (ekspansi kanal `4×` di dalam blok), normalisasi **`LayerNorm`** menggantikan `BatchNorm`, serta aktivasi **`GELU`** yang lebih halus dibanding `ReLU`.
 
 2. **Perbedaan Paradigma: `DINOv3-ConvNeXt-Tiny` (*Self-Supervised Pretrained*) vs `ConvNeXt-Tiny (From Scratch)`**  
-   Meskipun kedua model ini memiliki **topologi jaringan dan jumlah parameter yang 100% identik (`27.82M`)**, perilaku belajarnya sangat kontras karena perbedaan titik awal representasi fitur:
-   - **`DINOv3-ConvNeXt-Tiny` (*Self-Supervised Foundation Model*)**: Menggunakan bobot hasil pelatihan awal *self-supervised* (`DINOv3`, Siméoni et al., 2025) pada kumpulan citra berskala raksasa (`LVD-1689M`). Karena dilatih tanpa ketergantungan label sempit dengan teknik *Gram anchoring*, fitur spasial padatnya telah memiliki kepekaan alami dalam memisahkan objek utama dari latar belakang (*foreground–background segmentation*). Akibatnya, proses adaptasi (*fine-tuning*) hanya membutuhkan pembaruan bobot kecil (*differential learning rate*) dan mencapai konvergensi sangat cepat dalam hitungan belasan epoch.
-   - **`ConvNeXt-Tiny (From Scratch)`**: Seluruh `27.82 juta` bobot diinisialisasi secara acak dari nol (*random initialization*) tanpa pengetahuan visual sebelumnya. Model harus membangun sendiri detektor tepi dasar, pola pertulangan daun, hingga ciri warna kematangan hanya dari ratusan citra latih mangrove. Oleh karena itu, model ini sangat sensitif terhadap konfigurasi stabilitas (memerlukan *Linear Warmup*, *Gradient Clipping*, *weight decay* rendah, serta resolusi lebih besar untuk struktur pipih agar tidak terjadi *mode collapse*) dan membutuhkan waktu konvergensi jauh lebih panjang.
+   Meskipun kedua model ini memiliki **topologi jaringan dan jumlah parameter yang 100% identik (`27.821.666` pada 2-kelas dan `27.823.204` pada 4-kelas)**, perilaku belajarnya sangat kontras karena perbedaan titik awal representasi fitur:
+   - **`DINOv3-ConvNeXt-Tiny` (*Self-Supervised Foundation Model*)**: Menggunakan bobot hasil pelatihan awal *self-supervised* (`DINOv3`, Siméoni et al., 2025) pada kumpulan citra berskala raksasa (`LVD-1689M`). Karena dilatih tanpa ketergantungan label sempit dengan teknik *Gram anchoring*, fitur spasial padatnya telah memiliki kepekaan alami dalam memisahkan objek utama dari latar belakang (*foreground–background segmentation*). Akibatnya, proses adaptasi (*fine-tuning*) hanya membutuhkan pembaruan bobot kecil (*differential learning rate*) dan mencapai konvergensi sangat cepat hanya dalam `7–9` epoch.
+   - **`ConvNeXt-Tiny (From Scratch)`**: Seluruh `27.82 juta` bobot diinisialisasi secara acak dari nol (*random initialization*) tanpa pengetahuan visual sebelumnya. Model harus membangun sendiri detektor tepi dasar, pola pertulangan daun, hingga ciri warna kematangan hanya dari ratusan citra latih mangrove. Oleh karena itu, model ini sangat sensitif terhadap konfigurasi stabilitas (memerlukan *Linear Warmup*, *Gradient Clipping*, *weight decay* rendah, serta resolusi `384×384` untuk objek memanjang/latar ramai agar tidak terjadi *mode collapse*) dan membutuhkan waktu konvergensi jauh lebih panjang (`64–156` epoch terbaik).
 
-3. **`Next-ViT-Small` (*Hybrid CNN–Vision Transformer* — `~30.74` Juta Parameter)**  
-   Berbeda dari `ConvNeXt` yang sepenuhnya konvolusional, `Next-ViT-Small` (Li et al., 2022) adalah **arsitektur hibrida sejati** yang dirancang untuk menggabungkan kecepatan ekstraksi lokal CNN dengan pemahaman konteks global *Vision Transformer* pada resolusi native `384×384` melalui strategi ***Next Hybrid Strategy (`NHS`)***:
+3. **`Next-ViT-Small` (*Hybrid CNN–Vision Transformer* — `30.74` Juta Parameter)**  
+   Berbeda dari `ConvNeXt` yang sepenuhnya konvolusional, `Next-ViT-Small` (Li et al., 2022; `30.740.418` parameter pada 2-kelas dan `30.742.468` pada 4-kelas) adalah **arsitektur hibrida sejati** yang dirancang untuk menggabungkan kecepatan ekstraksi lokal CNN dengan pemahaman konteks global *Vision Transformer* pada resolusi native `384×384` melalui strategi ***Next Hybrid Strategy (`NHS`)***:
    - ***Next Convolution Block (`NCB`)***: Blok konvolusi bergaya Transformer yang menggabungkan perhatian konvolusional multi-kepala dengan *feed-forward network* yang ramah inferensi, bertugas menangkap **fitur lokal berfrekuensi tinggi** (seperti lekuk tepi daun dan tekstur permukaan propagul).
    - ***Next Transformer Block (`NTB`)***: Blok berbasis ***Efficient Multi-Head Self-Attention (`E-MHSA`)*** yang dipadukan dengan jalur konvolusi sebagai pencampur sinyal frekuensi tinggi–rendah (*high-and-low frequency mixer*), memungkinkan model menautkan **hubungan fitur jarak jauh (*long-range dependencies*)** di seluruh bidang citra.
    - **Keunggulan Komparatif terhadap `ConvNeXt`**: Apabila `ConvNeXt` memperluas jangkauan pandang melalui kernel konvolusi `7×7`, `Next-ViT-Small` secara eksplisit menyelingi lapisan konvolusi (`NCB`) dengan mekanisme atensi diri global (`NTB`), menjadikannya sangat responsif pada objek berstruktur memanjang maupun morfologi global pada resolusi tinggi `384×384`.
@@ -192,12 +190,12 @@ Proyek ini tidak hanya membandingkan skor akhir, melainkan mengevaluasi tiga mek
 | Aspek Pembanding | `DINOv3-ConvNeXt-Tiny` | `ConvNeXt-Tiny (From Scratch)` | `Next-ViT-Small` |
 | :--- | :--- | :--- | :--- |
 | **Tipe Arsitektur** | *Pure CNN* Modern | *Pure CNN* Modern | **Hybrid CNN + Vision Transformer** |
-| **Total Parameter** | `~27.82 Juta` | `~27.82 Juta` | `~30.74 Juta` |
+| **Total Parameter** | `27.82 Juta` | `27.82 Juta` | `30.74 Juta` |
 | **Mekanisme Spasial Inti** | *Depthwise Conv* `7×7` | *Depthwise Conv* `7×7` | Kombinasi *NCB* (Konvolusi) + *NTB* (*Self-Attention*) |
 | **Pengetahuan Awal (*Pretraining*)** | *Self-Supervised* (`LVD-1689M`) | **Tidak Ada** (Inisialisasi Acak) | *Supervised* (`ImageNet-1K` @ `384px`) |
-| **Kebutuhan Data & Epoch** | Sangat rendah (`~6–13` epoch) | Tinggi (`~83–193` epoch) | Rendah (`~13–29` epoch) |
+| **Kebutuhan Epoch Terbaik** | Sangat rendah (`7–9` epoch) | Tinggi (`64–156` epoch) | Rendah–Sedang (`6–29` epoch) |
 | **Sensitivitas Hyperparameter** | Rendah (stabil dengan *Diff. LR*) | **Tinggi** (rentan *mode collapse* tanpa *warmup* & *clipping*) | Rendah–Sedang |
-| **Karakteristik Dominan** | Pemisahan *foreground–background* terbaik pada latar ramai | Mengukur kapasitas murni fitur dataset lokal | Penangkapan struktur global + detail lokal pada `384×384` |
+| **Karakteristik Dominan** | Pemisahan *foreground–background* terbaik & konvergensi tercepat | Mengukur kapasitas murni fitur dataset lokal | Penangkapan struktur global + detail lokal pada `384×384` |
 
 ### 2.5 Strategi Pelatihan, *Transfer Learning*, *Fine-Tuning*, dan Evaluasi (*Training & Evaluation*)
 Seluruh eksperimen dilatih menggunakan optimizer **`AdamW`** dengan *batch size* **`16`** (`drop_last=True` selama pelatihan dan `drop_last=False` saat validasi/pengujian). Bobot terbaik dipilih berdasarkan nilai **`Validation Macro F1-Score`** tertinggi (dengan *tie-breaker* `Validation Loss` terendah) yang dipadukan dengan *Early Stopping*.
@@ -205,23 +203,23 @@ Seluruh eksperimen dilatih menggunakan optimizer **`AdamW`** dengan *batch size*
 Secara metodologis, proyek ini membandingkan dua mekanisme pembelajaran parameter yang saling bertolak belakang:
 
 1. **Proses *Transfer Learning* dan *1-Stage Full Fine-Tuning* (`DINOv3-ConvNeXt-Tiny` & `Next-ViT-Small`)**  
-   - **Adaptasi Kepala Klasifikasi (*Classification Head Replacement*)**: Saat model diinisialisasi, bobot pada bagian tulang punggung (*backbone* — meliputi blok konvolusi *stem* serta seluruh tahap ekstraksi fitur konvolusional/atensi) dimuat dari hasil pelatihan awal skala besar (`LVD-1689M` pada `DINOv3-ConvNeXt-Tiny` dan `ImageNet-1K` pada `Next-ViT-Small`). Sementara itu, lapisan klasifikasi asli diganti baru dan diinisialisasi secara acak menyesuaikan jumlah kelas target mangrove (`2` atau `4` kelas).
-   - ***1-Stage Full Fine-Tuning* dengan *Differential Learning Rate***: Alih-alih membekukan (*freeze*) seluruh *backbone* terlebih dahulu pada tahap awal lalu membukanya belakangan, penelitian ini menerapkan pembaruan seluruh lapisan secara serentak sejak epoch pertama dengan **dua laju belajar berbeda (*Differential Learning Rate*)**:
-     - **Laju belajar *backbone* sangat kecil (`2×10⁻⁵`–`3×10⁻⁵`) + `weight decay = 10⁻²`**: menjaga pengetahuan representasi visual yang sudah terlatih hanya mengalami penyesuaian halus (*gentle adaptation*) pada fitur biologis mangrove, sehingga mencegah ***catastrophic forgetting*** (rusaknya bobot *pretrained* akibat gradien besar dari *head* baru yang masih acak).
-     - **Laju belajar *head* lebih tinggi (`1×10⁻⁴`, atau `3.3×` hingga `5×` lebih cepat)**: mempercepat lapisan klasifikasi baru menemukan batas pemisah kelas mangrove hanya dalam `6–29` epoch.
-   - Penjadwal *Cosine Annealing* menurunkan laju belajar secara mulus hingga mendekati nol selama maksimal `35` epoch (*patience* `8`). Khusus dataset `Kematangan`, diterapkan **`Focal Loss` (`γ = 2.0`)** (Lin et al., 2017) guna memberi penalti gradien lebih besar pada sampel warna transisi yang sulit.
+   - **Adaptasi Kepala Klasifikasi (*Classification Head Replacement*)**: Saat model diinisialisasi, bobot pada bagian *backbone* dimuat dari hasil pelatihan awal skala besar (`LVD-1689M` pada `DINOv3-ConvNeXt-Tiny` dan `ImageNet-1K` pada `Next-ViT-Small`), sedangkan lapisan klasifikasi asli diganti baru menyesuaikan jumlah kelas target mangrove (`2` atau `4` kelas).
+   - ***1-Stage Full Fine-Tuning* dengan *Differential Learning Rate***: Seluruh lapisan diperbarui serentak sejak epoch pertama dengan **dua laju belajar berbeda**:
+     - **Laju belajar *backbone* sangat kecil (`2×10⁻⁵`–`3×10⁻⁵`) + `weight decay = 10⁻²`**: menjaga representasi visual awal agar mengalami adaptasi halus tanpa ***catastrophic forgetting*** (rusaknya bobot *pretrained* akibat gradien besar dari *head* baru).
+     - **Laju belajar *head* lebih tinggi (`1×10⁻⁴`)**: mempercepat lapisan klasifikasi baru menemukan batas pemisah kelas mangrove hanya dalam `6–29` epoch.
+   - Penjadwal *Cosine Annealing* menurunkan laju belajar hingga mendekati nol selama maksimal `35` epoch (*patience* `8`). Khusus dataset `Kematangan`, diterapkan **`Focal Loss` (`γ = 2.0`)** (Lin et al., 2017) untuk memberi bobot penalti lebih tinggi pada sampel transisi yang sulit.
 
 2. **Proses Pelatihan Setara untuk *From Scratch* (`ConvNeXt-Tiny` Tanpa *Transfer Learning*)**  
-   - **Inisialisasi Acak Menyeluruh (*End-to-End Random Initialization*)**: Berbeda dengan dua model *pretrained*, seluruh `27.82` juta parameter pada `ConvNeXt-Tiny (From Scratch)`—mulai dari *patchify stem* awal, empat tahap blok konvolusi *depthwise*, hingga kepala klasifikasi—diinisialisasi dari bobot acak tanpa pengetahuan visual eksternal (*zero prior knowledge*).
-   - **Laju Belajar Seragam (*Uniform Learning Rate*) & Stabilisasi Gradien**: Karena tidak ada fitur *backbone* lama yang harus dilindungi dari *catastrophic forgetting*, *backbone* dan *head* diperlakukan setara menggunakan **satu laju belajar seragam yang lebih besar (`1.5×10⁻⁴`–`2×10⁻⁴`)** serta **`weight decay` lebih ringan (`10⁻⁴`)** agar filter visual baru dapat terbentuk bebas dari nol.
-   - **Pengaman Anti-*Mode Collapse***: Bobot yang sepenuhnya acak sangat rentan menghasilkan gradien tidak stabil pada epoch awal. Oleh sebab itu, skema ini wajib dikawal oleh **`Linear Warmup` (`5` epoch)** untuk menaikkan laju belajar secara bertahap sebelum masuk ke *Cosine Annealing* (`eta_min = 10⁻⁶`), **`Gradient Clipping (max_norm = 1.0)`**, *Stochastic Depth* (`drop_path_rate = 0.1`), serta `Cross-Entropy Loss` (`Label Smoothing = 0.05`) dengan durasi pelatihan jauh lebih panjang (`150–200` epoch, *patience* `20–25`).
+   - **Inisialisasi Acak Menyeluruh (*End-to-End Random Initialization*)**: Seluruh `27.82` juta parameter—mulai dari *patchify stem*, empat tahap blok konvolusi *depthwise*, hingga kepala klasifikasi—diinisialisasi secara acak tanpa pengetahuan visual eksternal.
+   - **Laju Belajar Seragam (*Uniform Learning Rate*) & Stabilisasi Gradien**: *Backbone* dan *head* diperlakukan setara dengan **satu laju belajar seragam (`1.5×10⁻⁴`–`2×10⁻⁴`)** serta **`weight decay` lebih ringan (`10⁻⁴`)** agar filter visual dapat terbentuk dari nol.
+   - **Pengaman Anti-*Mode Collapse***: Diterapkan **`Linear Warmup` (`5` epoch)** sebelum *Cosine Annealing*, **`Gradient Clipping (max_norm = 1.0)`**, *Stochastic Depth* (`drop_path_rate = 0.1`), serta `Cross-Entropy Loss` (`Label Smoothing = 0.05`) dengan durasi pelatihan lebih panjang (`150–200` epoch, *patience* `20–25`).
 
 #### Tabel 2.4 Konfigurasi Hyperparameter Seluruh Eksperimen *(DATA ASLI)*
 
-| Dataset | Model | Resolusi | Learning Rate (`Backbone / Head`) | Weight Decay | Scheduler | Fungsi Loss | Maks Epoch / Patience |
+| Dataset | Model | Resolusi | Learning Rate (`Backbone / Head`) | Weight Decay | Scheduler | Fungsi Loss | Maks Ep / Patience |
 | :--- | :--- | :-: | :--- | :-: | :--- | :--- | :-: |
-| **Buah** | `DINOv3-ConvNeXt-Tiny` | `256` | `2e-5` / `1e-4` | `1e-2` | Cosine | `Cross-Entropy (LS=0.05)` | `35` / `8` |
-| **Buah** | `ConvNeXt-Tiny (Scratch)` | `384` | `1.5e-4` *(Seragam, Clip 1.0)* | `1e-4` | Warmup 5 + Cosine | `Cross-Entropy (LS=0.05)` | `150` / `20` |
+| **Buah** | `DINOv3-ConvNeXt-Tiny` | `384` | `2e-5` / `1e-4` | `1e-2` | Cosine | `Cross-Entropy (LS=0.05)` | `35` / `8` |
+| **Buah** | `ConvNeXt-Tiny (Scratch)` *(Target)* | `384` | `1.5e-4` *(Seragam, Clip 1.0)* | `1e-4` | Warmup 5 + Cosine | `Cross-Entropy (LS=0.05)` | `150` / `20` |
 | **Buah** | `Next-ViT-Small` | `384` | `3e-5` / `1e-4` | `1e-2` | Cosine | `Cross-Entropy (LS=0.05)` | `35` / `8` |
 | **Daun** | `DINOv3-ConvNeXt-Tiny` | `256` | `2e-5` / `1e-4` | `1e-2` | Cosine | `Cross-Entropy (LS=0.05)` | `35` / `8` |
 | **Daun** | `ConvNeXt-Tiny (Scratch)` | `256` | `1.5e-4` *(Seragam, Clip 1.0)* | `1e-4` | Warmup 5 + Cosine | `Cross-Entropy (LS=0.05)` | `200` / `25` |
@@ -237,53 +235,51 @@ Secara metodologis, proyek ini membandingkan dua mekanisme pembelajaran paramete
 ### 3.1 Hasil dan Evaluasi Matriks `3 × 3` *(DATA ASLI)*
 
 #### 3.1.1 Hasil Klasifikasi pada Dataset Buah (`n = 272` Data Uji)
-Pada dataset `Buah` yang memiliki ketimpangan kelas (`72 Mucronata` berbanding `200 Stylosa`) serta bentuk memanjang `8.5:1`, ketiga paradigma arsitektur mencapai akurasi uji di atas **`98.5%`**:
-- **`Next-ViT-Small` (`384×384`)** mencatatkan hasil sempurna dengan **Test Accuracy `100.00%`** dan **Macro F1 `1.0000`** (`0` kesalahan dari `272` citra uji; `Test Loss = 0.1189`). Akurasi validasi `100%` telah tercapai sejak Epoch 3 dan nilai *validation loss* terendah dicapai di **Epoch 25** (`0.1186`).
-- **`DINOv3-ConvNeXt-Tiny` (`256×256`)** memperoleh **Test Accuracy `99.63%`** (**Macro F1 `0.9953`**, `Test Loss = 0.1274`) dengan konvergensi paling cepat—mencapai titik terbaik hanya pada **Epoch 6** (`Val F1 = 1.0000`) dan berhenti di Epoch 14, dengan hanya **`1` kesalahan** (`Stylosa` terprediksi sebagai `Mucronata`).
-- **`ConvNeXt-Tiny (From Scratch)` (`384×384`)** mencapai titik optimal pada **Epoch 92** (berhenti di Epoch 112) dan meraih **Test Accuracy `98.53%`** (**Macro F1 `0.9813`**, `Test Loss = 0.2464`, `4` kesalahan).
+Pada dataset `Buah` yang memiliki ketimpangan kelas (`72 Mucronata` berbanding `200 Stylosa`) serta bentuk memanjang `8.5:1`, kedua arsitektur *pretrained* yang diuji pada resolusi seragam **`384×384`** mencatatkan hasil sempurna:
+- **`DINOv3-ConvNeXt-Tiny` (`384×384`)** meraih **Test Accuracy sempurna `100.00%`** (**Macro F1 `1.0000`**, **AUC Macro `1.0000`**, `Test Loss = 0.1988`, **`0/272` kesalahan**). Peningkatan resolusi ke `384×384` serta penyelarasan augmentasi *vertical flip* (`0.5`) dan rotasi `±5°` mengeliminasi seluruh kesalahan uji dan mencapai bobot optimal sangat cepat hanya pada **Epoch 9** (berhenti Epoch 17, waktu latih `25 menit 1 detik`).
+- **`Next-ViT-Small` (`384×384`)** juga meraih **Test Accuracy sempurna `100.00%`** (**Macro F1 `1.0000`**, **AUC Macro `1.0000`**, `Test Loss = 0.1182`, **`0/272` kesalahan**), mencapai *validation loss* minimum terbaik di **Epoch 29** (berhenti Epoch 35, waktu latih `35 menit 28 detik`).
+- **`ConvNeXt-Tiny (From Scratch)` (`384×384`)**: **`[MENUNGGU EKSEKUSI FINAL — buah_scratch belum selesai]`**.
 
 ##### Tabel 3.1 Perbandingan Hasil Evaluasi Model pada Dataset Buah (`n = 272`) *(DATA ASLI)*
 
-| Model | Best Ep / Stop | Train / Val Acc @Best | Test Loss | Test Acc | Macro F1 | *Mucronata* (`72`) P / R / F1 | *Stylosa* (`200`) P / R / F1 | Confusion Matrix |
-| :--- | :-: | :-: | :-: | :-: | :-: | :---: | :---: | :---: |
-| **`DINOv3-ConvNeXt-Tiny`** | `6 / 14` | `100.00%` / `100.00%` | `0.1274` | `99.63%` | `0.9953` | `0.9863` / `1.0000` / `0.9931` | `1.0000` / `0.9950` / `0.9975` | `[[72, 0], [1, 199]]` (`1` salah) |
-| **`ConvNeXt-Tiny (Scratch)`** | `92 / 112` | `97.15%` / `99.39%` | `0.2464` | `98.53%` | `0.9813` | `0.9595` / `0.9861` / `0.9726` | `0.9949` / `0.9850` / `0.9899` | `[[71, 1], [3, 197]]` (`4` salah) |
-| **`Next-ViT-Small`** | `25 / 35` | `100.00%` / `100.00%` | `0.1189` | **`100.00%`** | **`1.0000`** | `1.0000` / `1.0000` / `1.0000` | `1.0000` / `1.0000` / `1.0000` | `[[72, 0], [0, 200]]` (`0` salah) |
+| Model | Best Ep / Stop | Train / Val Acc @Best | Test Loss | Test Acc | Macro F1 | AUC Macro | *Mucronata* (`72`) P / R / F1 | *Stylosa* (`200`) P / R / F1 | Confusion Matrix |
+| :--- | :-: | :-: | :-: | :-: | :-: | :-: | :---: | :---: | :---: |
+| **`DINOv3-ConvNeXt-Tiny`** (`384`) | `9 / 17` | `100.00%` / `100.00%` | `0.1988` | **`100.00%`** | **`1.0000`** | `1.0000` | `1.0000` / `1.0000` / `1.0000` | `1.0000` / `1.0000` / `1.0000` | `[[72, 0], [0, 200]]` (`0` salah) |
+| **`ConvNeXt-Tiny (Scratch)`** (`384`) | `[Menunggu]` | `[Menunggu]` | `[Menunggu]` | `[Menunggu]` | `[Menunggu]` | `[Menunggu]` | `[Menunggu]` | `[Menunggu]` | `[Menunggu Eksekusi]` |
+| **`Next-ViT-Small`** (`384`) | `29 / 35` | `100.00%` / `100.00%` | `0.1182` | **`100.00%`** | **`1.0000`** | `1.0000` | `1.0000` / `1.0000` / `1.0000` | `1.0000` / `1.0000` / `1.0000` | `[[72, 0], [0, 200]]` (`0` salah) |
 
 > **[TEMPAT GAMBAR 3.1]**  
-> *Tempelkan grafik kurva training (`curves_buah_*.png`) dan Confusion Matrix (`eval_cm_buah_*.png`) untuk ketiga model.*  
-> **Caption**: *Gambar 3.1 Kurva Pelatihan dan Matriks Evaluasi Uji Ketiga Model pada Dataset Buah Mangrove (`n = 272`).*
+> *Tempelkan grafik kurva training (`curves_buah_*.png`), Confusion Matrix (`eval_cm_buah_*.png`), dan Kurva ROC (`roc_buah_*.png`) dari `PACD_2026_Outputs`.*  
+> **Caption**: *Gambar 3.1 Kurva Pelatihan, Matriks Evaluasi Uji, dan Kurva ROC pada Dataset Buah Mangrove (`n = 272`).*
 
 ---
 
 #### 3.1.2 Hasil Klasifikasi pada Dataset Daun (`n = 166` Data Uji)
-Pada tugas klasifikasi empat spesies daun dengan ukuran dataset terbatas (`560` gambar latih), terlihat kesenjangan yang paling bermakna antara model dengan pengetahuan awal dan model yang belajar dari nol:
-- **`DINOv3-ConvNeXt-Tiny` (`256×256`)** dan **`Next-ViT-Small` (`384×384`)** keduanya berhasil meraih **Test Accuracy sempurna `100.00%`** (**Macro F1 `1.0000`**, `0/166` kesalahan, dengan *Test Loss* `0.2091` dan `0.2094`). `DINOv3` mencapai kondisi optimal lebih cepat di **Epoch 9** (berhenti Epoch 17), sedangkan `Next-ViT-Small` menyentuh akurasi validasi `100%` di Epoch 14 dan *loss* validasi minimum di **Epoch 29**.
-- **`ConvNeXt-Tiny (From Scratch)` (`256×256`)** melatih fitur pembeda empat spesies daun murni dari `~140` citra per kelas hingga Epoch 200 (terbaik di **Epoch 193**, `Val F1 = 0.9798`), menghasilkan **Test Accuracy `96.39%`** (**Macro F1 `0.9637`**, `Test Loss = 0.3111`, `6/166` kesalahan).
+Pada tugas klasifikasi empat spesies daun dengan ukuran dataset terbatas (`560` gambar latih), terlihat kesenjangan yang paling kontras antara model dengan pengetahuan awal dan model yang belajar dari nol:
+- **`DINOv3-ConvNeXt-Tiny` (`256×256`)** dan **`Next-ViT-Small` (`384×384`)** keduanya berhasil meraih **Test Accuracy sempurna `100.00%`** (**Macro F1 `1.0000`**, **AUC Macro `1.0000`**, `0/166` kesalahan, dengan *Test Loss* `0.2091` dan `0.2109`). `DINOv3` mencapai titik optimal jauh lebih cepat di **Epoch 9** (berhenti Epoch 17, `5 menit 11 detik`), sedangkan `Next-ViT-Small` mencapai titik terbaik di **Epoch 18** (berhenti Epoch 26, `16 menit 51 detik`).
+- **`ConvNeXt-Tiny (From Scratch)` (`256×256`)** melatih fitur pembeda empat spesies daun murni dari `~140` citra per kelas hingga **Epoch 181** (terbaik di **Epoch 156**, `Val Acc = 97.98%`, waktu latih `53 menit 14 detik`), menghasilkan **Test Accuracy `95.18%`** (**Macro F1 `0.9519`**, **AUC Macro `0.9960`**, `Test Loss = 0.3215`, **`8/166` kesalahan**).
 
 ##### Tabel 3.2 Perbandingan Hasil Evaluasi Model pada Dataset Daun (`n = 166`) *(DATA ASLI)*
 
-| Model | Best Ep / Stop | Train / Val Acc @Best | Test Loss | Test Acc | Macro F1 | Jumlah Salah |
-| :--- | :-: | :-: | :-: | :-: | :-: | :-: |
-| **`DINOv3-ConvNeXt-Tiny`** (`256`) | `9 / 17` | `99.46%` / `100.00%` | `0.2091` | **`100.00%`** | **`1.0000`** | **`0 / 166`** |
-| **`ConvNeXt-Tiny (Scratch)`** (`256`) | `193 / 200` | `97.14%` / `97.98%` | `0.3111` | `96.39%` | `0.9637` | `6 / 166` |
-| **`Next-ViT-Small`** (`384`) | `29 / 35` | `99.46%` / `100.00%` | `0.2094` | **`100.00%`** | **`1.0000`** | **`0 / 166`** |
+| Model | Best Ep / Stop | Train / Val Acc @Best | Test Loss | Test Acc | Macro F1 | AUC Macro | Jumlah Salah |
+| :--- | :-: | :-: | :-: | :-: | :-: | :-: | :-: |
+| **`DINOv3-ConvNeXt-Tiny`** (`256`) | `9 / 17` | `99.46%` / `100.00%` | `0.2091` | **`100.00%`** | **`1.0000`** | `1.0000` | **`0 / 166`** |
+| **`ConvNeXt-Tiny (Scratch)`** (`256`) | `156 / 181` | `96.79%` / `97.98%` | `0.3215` | `95.18%` | `0.9519` | `0.9960` | `8 / 166` |
+| **`Next-ViT-Small`** (`384`) | `18 / 26` | `99.82%` / `100.00%` | `0.2109` | **`100.00%`** | **`1.0000`** | `1.0000` | **`0 / 166`** |
 
 ##### Tabel 3.3 Rincian Metrik & TP/TN/FP/FN per Kelas untuk `ConvNeXt-Tiny (From Scratch)` pada Dataset Daun *(DATA ASLI)*
 
-| Spesies Daun | Support | Precision | Recall | F1-Score | TP | FN | FP | TN |
-| :--- | :---: | :---: | :---: | :---: | :-: | :-: | :-: | :-: |
-| *Bruguiera gymnorhiza* | `42` | `0.9744` | `0.9048` | `0.9383` | `38` | `4` | `1` | `123` |
-| *Lumnitzera racemosa* | `42` | `0.9545` | `1.0000` | `0.9767` | `42` | `0` | `2` | `122` |
-| *Rhizopora apiculata* | `41` | `0.9318` | `1.0000` | `0.9647` | `41` | `0` | `3` | `122` |
-| *Rhizopora mucronata* | `41` | `1.0000` | `0.9512` | `0.9750` | `39` | `2` | `0` | `125` |
+| Spesies Daun | Support | Precision | Recall | F1-Score | ROC-AUC | TP | FN | FP | TN |
+| :--- | :---: | :---: | :---: | :---: | :-: | :-: | :-: | :-: | :-: |
+| *Bruguiera gymnorhiza* | `42` | `0.9512` | `0.9286` | `0.9398` | `0.9879` | `39` | `3` | `2` | `122` |
+| *Lumnitzera racemosa* | `42` | `0.9302` | `0.9524` | `0.9412` | `0.9977` | `40` | `2` | `3` | `121` |
+| *Rhizopora apiculata* | `41` | `0.9524` | `0.9756` | `0.9639` | `0.9994` | `40` | `1` | `2` | `123` |
+| *Rhizopora mucronata* | `41` | `0.9750` | `0.9512` | `0.9630` | `0.9988` | `39` | `2` | `1` | `124` |
 
-> ⚠️ **[SEBAGIAN DATA DUMMY — VERIFIKASI SEL OFF-DIAGONAL 4×4 DARI GAMBAR CONFUSION MATRIX]**  
-> Nilai `TP`, `FN`, `FP`, `TN` pada Tabel 3.3 sudah **100% eksak**. Untuk menuliskan pasangan tertukar sel *off-diagonal* 4×4 secara persis (misalnya berapa dari `4` sampel *Bruguiera* yang tertukar ke *Lumnitzera* vs *Rhizopora apiculata*), periksa gambar Confusion Matrix **`ConvNeXt-Tiny (From Scratch)` Dataset Daun** sebelum finalisasi.  
-> *Contoh matriks sementara (DUMMY)*: `[[38, 2, 2, 0], [0, 42, 0, 0], [0, 0, 41, 0], [1, 0, 1, 39]]`.
-
-> ⚠️ **[DATA DUMMY — LENGKAPI SKOR ROC-AUC DARI EKSPOR EVALUASI]**  
-> **Kurva ROC & Skor AUC Multiclass Dataset Daun**: `AUC Macro = 1.0000` untuk `DINOv3-ConvNeXt-Tiny` & `Next-ViT-Small`, serta `AUC Macro = 0.9965` *(DUMMY)* untuk `ConvNeXt-Tiny (From Scratch)`.
+**Confusion Matrix 4×4 Aktual (`ConvNeXt-Tiny From Scratch` — Dataset Daun)** *(DATA ASLI)*:  
+- Baris = Kelas Asli (*Bruguiera*, *Lumnitzera*, *R. apiculata*, *R. mucronata*); Kolom = Prediksi Model:
+  `[[39, 2, 1, 0], [0, 40, 1, 1], [1, 0, 40, 0], [1, 1, 0, 39]]`
+- Kesalahan terbanyak terjadi pada *Bruguiera gymnorhiza* (`3` sampel meleset: `2` diprediksi sebagai *Lumnitzera racemosa* dan `1` sebagai *Rhizopora apiculata*). Sementara kedua model *pretrained* menghasilkan matriks diagonal sempurna `diag(42, 42, 41, 41)` dengan `AUC Macro = 1.0000`.
 
 > **[TEMPAT GAMBAR 3.2]**  
 > *Tempelkan grafik kurva training (`curves_daun_*.png`), Confusion Matrix (`eval_cm_daun_*.png`), dan Kurva ROC (`roc_daun_*.png`) untuk Dataset Daun.*  
@@ -292,39 +288,39 @@ Pada tugas klasifikasi empat spesies daun dengan ukuran dataset terbatas (`560` 
 ---
 
 #### 3.1.3 Hasil Klasifikasi pada Dataset Kematangan (`n = 320` Data Uji)
-Pada dataset lapangan `Kematangan` (`160 Mentah` dan `160 Setengah Matang`) yang diuji secara seragam pada resolusi **`384×384`** tanpa distorsi warna (*color jitter* nonaktif):
-- **`DINOv3-ConvNeXt-Tiny`** meraih performa terbaik dengan **Test Accuracy `99.69%`** (**Macro F1 `0.9969`**, `Test Loss = 0.0026`), hanya mengalami **`1` kesalahan** dari `320` data uji (terbaik di **Epoch 13**, berhenti Epoch 21).
-- **`ConvNeXt-Tiny (From Scratch)`** menunjukkan hasil sangat kompetitif pada **Epoch 83** (berhenti Epoch 108) dengan **Test Accuracy `99.38%`** (**Macro F1 `0.9938`**, `Test Loss = 0.1379`, `2/320` kesalahan)—bahkan mengungguli model *hybrid* `Next-ViT-Small` pada tugas berbasis warna berlatar alami ini.
-- **`Next-ViT-Small`** mencatat **Test Accuracy `99.06%`** (**Macro F1 `0.9906`**, `Test Loss = 0.0351`, `3/320` kesalahan; terbaik di **Epoch 13**, berhenti Epoch 21).
+Pada dataset lapangan `Kematangan` (`160 1 Mentah` dan `160 2 Setengah Matang`) yang diuji secara seragam pada resolusi **`384×384`** tanpa distorsi warna (*color jitter* nonaktif):
+- **`DINOv3-ConvNeXt-Tiny`** meraih performa terbaik dengan **Test Accuracy `99.69%`** (**Macro F1 `0.9969`**, **AUC Macro `1.0000`**, `Test Loss = 0.0024`), hanya mengalami **`1` kesalahan** dari `320` data uji (terbaik di **Epoch 7**, berhenti Epoch 15, waktu latih `23 menit 46 detik`).
+- **`Next-ViT-Small`** menempati posisi kedua dengan **Test Accuracy `99.38%`** (**Macro F1 `0.9937`**, **AUC Macro `0.9986`**, `Test Loss = 0.0167`, **`2/320` kesalahan**; terbaik di **Epoch 6**, berhenti Epoch 14, waktu latih `15 menit 25 detik`).
+- **`ConvNeXt-Tiny (From Scratch)`** tetap meraih hasil solid **Test Accuracy `98.75%`** (**Macro F1 `0.9875`**, **AUC Macro `0.9993`**, `Test Loss = 0.1582`, **`4/320` kesalahan**), namun membutuhkan **Epoch 64** untuk mencapai bobot terbaik (berhenti Epoch 89) dengan durasi pelatihan **`139 menit 54 detik`** (~`2 jam 20 menit`).
 
 ##### Tabel 3.4 Perbandingan Hasil Evaluasi Model pada Dataset Kematangan (`n = 320`) *(DATA ASLI)*
 
-| Model | Best Ep / Stop | Train / Val Acc @Best | Test Loss | Test Acc | Macro F1 | *1 Mentah* (`160`) P / R / F1 | *2 Setengah Matang* (`160`) P / R / F1 | Confusion Matrix |
-| :--- | :-: | :-: | :-: | :-: | :-: | :---: | :---: | :---: |
-| **`DINOv3-ConvNeXt-Tiny`** | `13 / 21` | `100.00%` / `100.00%` | `0.0026` | **`99.69%`** | **`0.9969`** | `1.0000` / `0.9938` / `0.9969` | `0.9938` / `1.0000` / `0.9969` | `[[159, 1], [0, 160]]` (`1` salah) |
-| **`ConvNeXt-Tiny (Scratch)`** | `83 / 108` | `99.49%` / `100.00%` | `0.1379` | `99.38%` | `0.9938` | `0.9938` / `0.9938` / `0.9938` | `0.9938` / `0.9938` / `0.9938` | `[[159, 1], [1, 159]]` (`2` salah) |
-| **`Next-ViT-Small`** | `13 / 21` | `99.28%` / `100.00%` | `0.0351` | `99.06%` | `0.9906` | `0.9937` / `0.9875` / `0.9906` | `0.9876` / `0.9938` / `0.9907` | `[[158, 2], [1, 159]]` (`3` salah) |
+| Model | Best Ep / Stop | Train / Val Acc @Best | Test Loss | Test Acc | Macro F1 | AUC Macro | *1 Mentah* (`160`) P / R / F1 | *2 Setengah Matang* (`160`) P / R / F1 | Confusion Matrix |
+| :--- | :-: | :-: | :-: | :-: | :-: | :-: | :---: | :---: | :---: |
+| **`DINOv3-ConvNeXt-Tiny`** | `7 / 15` | `99.90%` / `100.00%` | `0.0024` | **`99.69%`** | **`0.9969`** | `1.0000` | `1.0000` / `0.9938` / `0.9969` | `0.9938` / `1.0000` / `0.9969` | `[[159, 1], [0, 160]]` (`1` salah) |
+| **`ConvNeXt-Tiny (Scratch)`** | `64 / 89` | `98.98%` / `100.00%` | `0.1582` | `98.75%` | `0.9875` | `0.9993` | `0.9937` / `0.9812` / `0.9874` | `0.9815` / `0.9938` / `0.9876` | `[[157, 3], [1, 159]]` (`4` salah) |
+| **`Next-ViT-Small`** | `6 / 14` | `99.80%` / `100.00%` | `0.0167` | `99.38%` | `0.9937` | `0.9986` | `1.0000` / `0.9875` / `0.9937` | `0.9877` / `1.0000` / `0.9938` | `[[158, 2], [0, 160]]` (`2` salah) |
 
 > **[TEMPAT GAMBAR 3.3]**  
-> *Tempelkan grafik kurva training (`curves_kematangan_*.png`) dan Confusion Matrix (`eval_cm_kematangan_*.png`) untuk Dataset Kematangan.*  
-> **Caption**: *Gambar 3.3 Kurva Pelatihan dan Matriks Evaluasi Uji Ketiga Model pada Dataset Kematangan (`384×384`, `n = 320`).*
+> *Tempelkan grafik kurva training (`curves_kematangan_*.png`), Confusion Matrix (`eval_cm_kematangan_*.png`), dan Kurva ROC (`roc_kematangan_*.png`) untuk Dataset Kematangan.*  
+> **Caption**: *Gambar 3.3 Kurva Pelatihan, Confusion Matrix, dan Kurva ROC Ketiga Model pada Dataset Kematangan (`384×384`, `n = 320`).*
 
 ---
 
-### 3.2 Studi Ablasi Pelatihan `ConvNeXt-Tiny (From Scratch)` *(DATA ASLI)*
-Pelatihan jaringan berkapasitas `27.82 juta` parameter dari inisialisasi acak sangat rentan gagal apabila konfigurasi tidak sesuai dengan skala dataset. Melalui serangkaian eksperimen terstruktur (*ablation study*) pada dataset `Buah` (`272` uji), ditemukan tiga faktor kritis penentu konvergensi:
+### 3.2 Studi Ablasi Pelatihan `ConvNeXt-Tiny (From Scratch)` pada Dataset Buah *(DATA HISTORIS ABLASI)*
+Pelatihan jaringan berkapasitas `27.82 juta` parameter dari inisialisasi acak sangat rentan gagal apabila konfigurasi tidak sesuai dengan skala dataset. Melalui serangkaian eksperimen terstruktur pra-penyetelan (*ablation study*) pada dataset `Buah` (`272` uji), ditemukan tiga faktor kritis yang mendasari perancangan hiperparameter *From Scratch*:
 1. **Penyebab & Pemecahan *Mode Collapse* (Pra-Revisi → V1)**: Dengan *learning rate* `5e-4`, *weight decay* `5e-2`, `drop_path = 0.2`, augmentasi agresif, dan `WeightedRandomSampler`, model mengalami *mode collapse* hingga Epoch 17 (`Train Acc ~50%`, validasi memprediksi satu kelas secara bergantian). Penurunan *LR* ke `1.5e-4`, `weight decay` ke `1e-4`, penambahan *Linear Warmup* `5` epoch, dan pergantian metode penyeimbang ke *Class Weights* menstabilkan konvergensi menjadi **`97.79%`** (`6/272` salah).
 2. **Dampak Kenaikan Resolusi (`256×256` → `384×384`, V1 → V2)**: Karena rasio aspek buah `~8.5:1`, padding persegi `256×256` menyusutkan tinggi buah menjadi `~30 px` (kurang dari `1 px` pada *feature map* akhir stride-32). Memperbesar resolusi ke `384×384` menurunkan kesalahan uji dari `6` menjadi **`4` citra (`98.53%`)**.
-3. **Efek Regularisasi & Augmentasi Ringan (V2 → V3)**: Penambahan `DropPath=0.1`, `LabelSmoothing=0.05`, *vertical flip*, dan rotasi ringan `±5°` mengurangi kecenderungan *overfitting* pada V2 dan mencapai hasil ablasi terbaik **`98.90%`** (**Macro F1 `0.9860`**, hanya `3/272` salah dengan *Recall* kelas *Mucronata* `100%`).
+3. **Efek Regularisasi & Augmentasi Ringan (V2 → V3)**: Penambahan `DropPath=0.1`, `LabelSmoothing=0.05`, *vertical flip*, dan rotasi ringan `±5°` mengurangi kecenderungan *overfitting* pada V2 dan mencapai hasil ablasi terbaik **`98.90%`** (**Macro F1 `0.9860`**, hanya `3/272` salah dengan *Recall* kelas *Mucronata* `100%`). Resep V3 inilah yang diadopsi menjadi konfigurasi target `ConvNeXt-Tiny (Scratch)` pada pipeline terpadu saat ini.
 
-##### Tabel 3.5 Hasil Studi Ablasi `ConvNeXt-Tiny (From Scratch)` pada Dataset Buah (`n = 272`) *(DATA ASLI)*
+##### Tabel 3.5 Hasil Studi Ablasi Pra-Eksekusi `ConvNeXt-Tiny (From Scratch)` pada Dataset Buah (`n = 272`) *(DATA HISTORIS ABLASI)*
 
 | Tahap Eksperimen | Resolusi | Perubahan Konfigurasi Utama | Epoch Stop | Test Loss | Test Acc | Test Macro F1 | Jumlah Salah | Status Pelatihan |
 | :--- | :-: | :--- | :-: | :---: | :---: | :---: | :-: | :--- |
 | **Pra-Revisi** | `256` | `LR=5e-4`, `WD=5e-2`, `DropPath=0.2`, Sampler | `17` | `~0.69` *(train)* | — | — | — | ***Mode Collapse*** |
 | **Versi 1 (Stabil)** | `256` | `LR=1.5e-4`, `WD=1e-4`, `Warmup 5`, *Class Weights* | `32` | `0.0953` | `97.79%` | `0.9722` | `6 / 272` | **Konvergen Stabil** |
 | **Versi 2 (Resolusi)** | `384` | Peningkatan input `256×256 → 384×384` | `56` | `0.1103` | `98.53%` | `0.9813` | `4 / 272` | Sedikit *Overfitting* |
-| **Versi 3 (Reg + Aug)** | `384` | `+ DropPath=0.1`, `LS=0.05`, `VFlip=0.5`, `Rot ±5°` | `80` | `0.2322` | **`98.90%`** | **`0.9860`** | **`3 / 272`** | **Generalisasi Optimal** |
+| **Versi 3 (Reg + Aug)** | `384` | `+ DropPath=0.1`, `LS=0.05`, `VFlip=0.5`, `Rot ±5°` | `80` | `0.2322` | **`98.90%`** | **`0.9860`** | **`3 / 272`** | **Resep Final Target** |
 
 > **[TEMPAT GAMBAR 3.4]**  
 > *Tempelkan grafik perbandingan progres studi ablasi dari Mode Collapse ke V1–V3 (`ablation_comparison.png`).*  
@@ -332,52 +328,61 @@ Pelatihan jaringan berkapasitas `27.82 juta` parameter dari inisialisasi acak sa
 
 ---
 
-### 3.3 Rekapitulasi Perbandingan Lintas Dataset dan Efisiensi Komputasi
+### 3.3 Rekapitulasi Perbandingan Lintas Dataset dan Efisiensi Komputasi *(DATA ASLI)*
 
-##### Tabel 3.6 Rekapitulasi Komprehensif Seluruh Eksperimen (`3 Dataset × 3 Model`)
+##### Tabel 3.6 Rekapitulasi Komprehensif Matriks Eksperimen (`3 Dataset × 3 Model`) — Status Saat Ini (`8 / 9` Selesai)
 
-> *(Kolom Metrik & Epoch adalah **DATA ASLI**; kolom Waktu Latih & Kecepatan Inferensi bertanda `[DUMMY]` untuk dilengkapi dari catatan runtime Colab.)*
-
-| Dataset | Model | Resolusi | Params | Best / Stop Ep | Selisih Train–Val @Best | Test Acc | Macro F1 | Salah Uji | Waktu Latih ⚠️ `[DUMMY]` | Inferensi ⚠️ `[DUMMY]` |
-| :--- | :--- | :-: | :-: | :-: | :---: | :-: | :-: | :-: | :---: | :---: |
-| **Buah** | `DINOv3-ConvNeXt-Tiny` | `256` | `27.82M` | `6 / 14` | `0.00%` | `99.63%` | `0.9953` | `1/272` | `~45 dtk` | `~3.2 ms/img` |
-| **Buah** | `ConvNeXt-Tiny (Scratch)` | `384` | `27.82M` | `92 / 112` | `-2.24%` | `98.53%` | `0.9813` | `4/272` | `~14 mnt` | `~4.8 ms/img` |
-| **Buah** | `Next-ViT-Small` | `384` | `30.74M` | `25 / 35` | `0.00%` | **`100.00%`** | **`1.0000`** | **`0/272`** | `~5 mnt` | `~6.1 ms/img` |
-| **Daun** | `DINOv3-ConvNeXt-Tiny` | `256` | `27.82M` | `9 / 17` | `-0.54%` | **`100.00%`** | **`1.0000`** | **`0/166`** | `~38 dtk` | `~3.2 ms/img` |
-| **Daun** | `ConvNeXt-Tiny (Scratch)` | `256` | `27.82M` | `193 / 200` | `-0.84%` | `96.39%` | `0.9637` | `6/166` | `~11 mnt` | `~3.2 ms/img` |
-| **Daun** | `Next-ViT-Small` | `384` | `30.74M` | `29 / 35` | `-0.54%` | **`100.00%`** | **`1.0000`** | **`0/166`** | `~3 mnt` | `~6.1 ms/img` |
-| **Kematangan** | `DINOv3-ConvNeXt-Tiny` | `384` | `27.82M` | `13 / 21` | `0.00%` | **`99.69%`** | **`0.9969`** | **`1/320`** | `~2 mnt` | `~4.8 ms/img` |
-| **Kematangan** | `ConvNeXt-Tiny (Scratch)` | `384` | `27.82M` | `83 / 108` | `-0.51%` | `99.38%` | `0.9938` | `2/320` | `~16 mnt` | `~4.8 ms/img` |
-| **Kematangan** | `Next-ViT-Small` | `384` | `30.74M` | `13 / 21` | `-0.72%` | `99.06%` | `0.9906` | `3/320` | `~4 mnt` | `~6.1 ms/img` |
+| Dataset | Model | Resolusi | Params | Best / Stop Ep | Gap Train–Val @Best | Test Acc | Macro F1 | AUC Macro | Salah Uji | Waktu Latih *(T4)* | Inferensi *(T4)* |
+| :--- | :--- | :-: | :-: | :-: | :---: | :-: | :-: | :-: | :-: | :---: | :---: |
+| **Buah** | `DINOv3-ConvNeXt-Tiny` | `384` | `27.82M` | `9 / 17` | `0.00%` | **`100.00%`** | **`1.0000`** | `1.0000` | **`0/272`** | `25 mnt 1 dtk` (`1501.3s`) | `14.07 ms/img` |
+| **Buah** | `ConvNeXt-Tiny (Scratch)` | `384` | `27.82M` | `[Menunggu]` | `[Menunggu]` | `[Menunggu]` | `[Menunggu]` | `[Menunggu]` | `[Menunggu]` | `[Menunggu]` | `[Menunggu]` |
+| **Buah** | `Next-ViT-Small` | `384` | `30.74M` | `29 / 35` | `0.00%` | **`100.00%`** | **`1.0000`** | `1.0000` | **`0/272`** | `35 mnt 28 dtk` (`2128.2s`) | `27.11 ms/img` |
+| **Daun** | `DINOv3-ConvNeXt-Tiny` | `256` | `27.82M` | `9 / 17` | `-0.54%` | **`100.00%`** | **`1.0000`** | `1.0000` | **`0/166`** | **`5 mnt 11 dtk`** (`310.8s`) | **`9.28 ms/img`** |
+| **Daun** | `ConvNeXt-Tiny (Scratch)` | `256` | `27.82M` | `156 / 181` | `-1.19%` | `95.18%` | `0.9519` | `0.9960` | `8/166` | `53 mnt 14 dtk` (`3193.7s`) | `11.99 ms/img` |
+| **Daun** | `Next-ViT-Small` | `384` | `30.74M` | `18 / 26` | `-0.18%` | **`100.00%`** | **`1.0000`** | `1.0000` | **`0/166`** | `16 mnt 51 dtk` (`1011.0s`) | `28.98 ms/img` |
+| **Kematangan** | `DINOv3-ConvNeXt-Tiny` | `384` | `27.82M` | `7 / 15` | `-0.10%` | **`99.69%`** | **`0.9969`** | `1.0000` | **`1/320`** | `23 mnt 46 dtk` (`1425.7s`) | `16.16 ms/img` |
+| **Kematangan** | `ConvNeXt-Tiny (Scratch)` | `384` | `27.82M` | `64 / 89` | `-1.02%` | `98.75%` | `0.9875` | `0.9993` | `4/320` | `139 mnt 54 dtk` (`8394.4s`) | `21.91 ms/img` |
+| **Kematangan** | `Next-ViT-Small` | `384` | `30.74M` | `6 / 14` | `-0.20%` | `99.38%` | `0.9937` | `0.9986` | `2/320` | **`15 mnt 25 dtk`** (`925.0s`) | `29.30 ms/img` |
 
 **Sintesis Komparasi Lintas Model *(DATA ASLI)*:**
-1. **`DINOv3-ConvNeXt-Tiny`** meraih rata-rata akurasi tertinggi di seluruh tugas (**`99.77%`**; `99.63% / 100.00% / 99.69%`) serta membutuhkan jumlah epoch paling sedikit (`6–13` epoch terbaik). Hal ini menunjukkan bahwa *self-supervised pretraining* berkapasitas besar menghasilkan keseimbangan terbaik antara ketajaman objek dan efisiensi konvergensi.
-2. **`Next-ViT-Small`** mencatat rata-rata **`99.69%`** (`100.00% / 100.00% / 99.06%`). Kombinasi blok konvolusi dan *self-attention* pada resolusi `384×384` terbukti sempurna untuk bentuk geometris (`Buah` dan `Daun`), namun memiliki sedikit lebih banyak kesalahan pada variasi warna latar hutan di `Kematangan` (`3` salah dibanding `1` pada `DINOv3`).
-3. **`ConvNeXt-Tiny (From Scratch)`** memperoleh rata-rata **`97.99%`** (`98.53% / 96.39% / 99.38%`). Kesenjangan performa paling terasa terjadi pada dataset `Daun` berjumlah kecil (`560` latih / 4 kelas), sedangkan pada dataset berjumlah lebih besar dan bertumpu pada warna (`Kematangan`, `988` latih / 2 kelas), pelatihan dari nol mampu menembus `99.38%`—membuktikan bahwa arsitektur yang sama tetap sangat mumpuni bila jumlah data memadai dan hiperparameter dioptimalkan.
+1. **`DINOv3-ConvNeXt-Tiny` (Unggul Mutlak Secara Akurasi & Efisiensi)**: Meraih rata-rata akurasi tertinggi di seluruh dataset (**`99.90%`**; `100.00% / 100.00% / 99.69%`) dengan **hanya `1` kesalahan dari total `758` citra uji** lintas ketiga domain. Model ini juga konsisten mencapai titik optimal paling cepat (**`7–9` epoch**) serta memiliki kecepatan inferensi tercepat pada resolusi setara (`14.07–16.16 ms/citra` pada `384×384`, dibanding `27.11–29.30 ms/citra` pada `Next-ViT-Small`).
+2. **`Next-ViT-Small` (Akurasi Tinggi dengan Latensi Inferensi Lebih Besar)**: Mencatat rata-rata **`99.79%`** (`100.00% / 100.00% / 99.38%`, total hanya `2/758` salah). Arsitektur hibrida CNN–Transformer ini menyapu bersih `100%` pada `Buah` dan `Daun`, namun memiliki latensi inferensi per citra sekitar **`1.8×` hingga `2×` lebih lambat** dibanding `ConvNeXt-Tiny` pada resolusi `384×384` karena beban komputasi blok atensi (`E-MHSA`).
+3. **`ConvNeXt-Tiny (From Scratch)` (Biaya Komputasi Tinggi & Sensitif Ukuran Sampel)**: Pada dua dataset yang telah selesai dijalankan, model mencatat rata-rata **`96.97%`** (`95.18%` pada `Daun` dan `98.75%` pada `Kematangan`). Waktu pelatihan mencapai `53 menit` pada `Daun` hingga **`2 jam 20 menit`** pada `Kematangan` (hampir `6×–10×` lebih lama daripada `DINOv3` dan `Next-ViT`), serta mengalami keterbatasan generalisasi paling nyata pada tugas `4`-kelas berjumlah sampel kecil (`Daun`, `8/166` kesalahan). Hasil final untuk `Buah (From Scratch)` masih menunggu proses pelatihan selesai.
 
 > **[TEMPAT GAMBAR 3.5]**  
-> *Tempelkan grafik perbandingan akurasi uji dan kecepatan konvergensi lintas 3 dataset × 3 model (`global_comparison_chart.png`).*  
+> *Tempelkan grafik perbandingan akurasi uji dan kecepatan konvergensi lintas 3 dataset × 3 model (`global_comparison_chart.png`) setelah `buah_scratch` selesai.*  
 > **Caption**: *Gambar 3.5 Perbandingan Test Accuracy dan Kecepatan Konvergensi (Best Epoch) Antar-Model di Ketiga Dataset.*
 
 ---
 
 ### 3.4 Analisis Kesalahan dan Interpretabilitas Visual (*Error Analysis & Grad-CAM*)
 
-#### A. Penelusuran Kasus Salah Klasifikasi
-- **Kasus Nyata Teridentifikasi pada Dataset Kematangan** *(DATA ASLI)*: Satu-satunya sampel uji yang menyebabkan `DINOv3-ConvNeXt-Tiny` tertahan pada `99.69%` (`319/320`) adalah **`m_mentah (351).jpg`** (label asli `1 Mentah` diprediksi sebagai `2 Setengah Matang`). Secara visual, pencahayaan bayangan di atas latar pasir terang membuat ujung bawah propagul tampak menguning/kecokelatan, menyerupai fase transisi menuju setengah matang.
-
-> ⚠️ **[DATA DUMMY — WAJIB DILENGKAPI DENGAN GALERI CITRA ERROR ASLI]**  
-> Untuk sisa kesalahan pada model lain (`1` pada Buah `DINOv3`, `4` pada Buah `Scratch`, `6` pada Daun `Scratch`, `2` pada Kematangan `Scratch`, dan `3` pada Kematangan `Next-ViT-Small`), lengkapi deskripsi nama berkas dan persentase keyakinan (*confidence*) dari grafik *Error Analysis* hasil eksekusi:
-> - *Contoh sementara (DUMMY)*: Pada Buah `DINOv3`, satu kesalahan terjadi pada `Stylosa/<nama_file_dummy>.jpg` (`conf: 54.2%`) karena kemiripan sudut lekuk pangkal buah. Pada Daun `Scratch`, mayoritas dari `6` kesalahan berasal dari `4` sampel *Bruguiera gymnorhiza* yang memiliki pencahayaan tepi daun menyerupai spesies pembanding.
+#### A. Penelusuran Kasus Salah Klasifikasi *(DATA ASLI)*
+Berdasarkan berkas keluaran `predictions_*.csv` pada ke-8 eksperimen yang telah selesai:
+- **Dataset Buah (`0` kesalahan pada kedua model *pretrained*)**: Baik `DINOv3-ConvNeXt-Tiny` (`384×384`) maupun `Next-ViT-Small` (`384×384`) mengklasifikasikan seluruh `272` citra uji (`72 Mucronata` dan `200 Stylosa`) tanpa satu pun kesalahan.
+- **Dataset Daun (`0` kesalahan pada kedua model *pretrained*, `8` kesalahan pada `ConvNeXt-Tiny From Scratch`)**: Ke-8 berkas uji yang keliru diprediksi oleh `ConvNeXt-Tiny (Scratch)` meliputi:
+  - Kelas asli *Bruguiera gymnorhiza* (`3` salah): `DSC_8876_small.JPG` → *Lumnitzera racemosa* (`conf: 41.36%`), `DSC_8877_small.JPG` → *Rhizopora apiculata* (`conf: 61.25%`), dan `DSC_8927_small.JPG` → *Lumnitzera racemosa* (`conf: 88.57%`).
+  - Kelas asli *Lumnitzera racemosa* (`2` salah): `DSC_9370_small.JPG` → *Rhizopora apiculata* (`conf: 58.79%`) dan `DSC_9726_small.JPG` → *Rhizopora mucronata* (`conf: 65.15%`).
+  - Kelas asli *Rhizopora apiculata* (`1` salah): `DSC_9039_small.JPG` → *Bruguiera gymnorhiza* (`conf: 55.86%`).
+  - Kelas asli *Rhizopora mucronata* (`2` salah): `DSC_9147_small.JPG` → *Bruguiera gymnorhiza* (`conf: 87.48%`) dan `DSC_9250_small.JPG` → *Lumnitzera racemosa* (`conf: 79.09%`).
+- **Dataset Kematangan (`1`, `2`, dan `4` kesalahan pada 320 uji)**:
+  - **`DINOv3-ConvNeXt-Tiny` (`1` salah)**: Hanya **`m_mentah (351).jpg`** (`1 Mentah` → `2 Setengah Matang`, `conf: 72.77%`), karena pencahayaan bayangan di atas latar pasir terang membuat ujung bawah propagul tampak kecokelatan menyerupai fase transisi.
+  - **`Next-ViT-Small` (`2` salah)**: **`m_mentah (351).jpg`** (`conf: 95.56%`) dan **`m_mentah (387).jpg`** (`conf: 95.32%`), keduanya berasal dari kelas `1 Mentah` yang terprediksi sebagai `2 Setengah Matang`.
+  - **`ConvNeXt-Tiny (From Scratch)` (`4` salah)**: Tiga sampel `1 Mentah` terprediksi `2 Setengah Matang`—yakni **`m_mentah (365).jpg`** (`97.55%`), **`m_mentah (387).jpg`** (`96.24%`), dan **`m_mentah (395).jpg`** (`96.06%`)—serta satu sampel `2 Setengah Matang` terprediksi `1 Mentah` pada **`m_setengah (335).jpg`** (`94.31%`). Tingginya skor *confidence* (>94%) pada kesalahan *From Scratch* menandakan adanya bias fitur lokal latar belakang (*overconfident error*).
 
 > **[TEMPAT GAMBAR 3.6]**  
 > *Tempelkan grid citra uji yang gagal diklasifikasikan beserta label asli, prediksi, dan confidence (`error_grid_*.png`).*  
 > **Caption**: *Gambar 3.6 Sampel Data Uji yang Salah Diprediksi (*Misclassified Samples*) beserta Skor Kepercayaan Model.*
 
-#### B. Interpretabilitas Spasial (*Grad-CAM*)
-> ⚠️ **[DATA DUMMY — WAJIB DIVERIFIKASI DARI OVERLAY GRAD-CAM HASIL EKSEKUSI]**  
-> Pemetaan gradien (*Grad-CAM*) (Selvaraju et al., 2017) pada lapisan konvolusi akhir digunakan untuk membuktikan bahwa keputusan klasifikasi bertumpu pada organ mangrove, bukan artefak latar belakang atau area *letterbox padding*.  
-> - *Hipotesis pengamatan sementara (DUMMY — sesuaikan dengan heatmap aktual)*: `DINOv3-ConvNeXt-Tiny` dan `Next-ViT-Small` memusatkan aktivasi secara rapat di sepanjang badan propagul (`Buah`), pertulangan serta tepi helaian (`Daun`), dan area perubahan warna propagul (`Kematangan`), sementara `ConvNeXt-Tiny (From Scratch)` pada dataset kecil cenderung memiliki sebaran aktivasi yang sedikit melebar menuju tepi latar.
+#### B. Interpretabilitas Spasial (*Grad-CAM*) *(DATA ASLI)*
+Visualisasi *Grad-CAM* (Selvaraju et al., 2017) pada lapisan konvolusi spasial terakhir (`nn.Conv2d`) mengungkap perbedaan mendasar mengenai bagian citra mana yang benar-benar dijadikan dasar keputusan oleh masing-masing paradigma model:
+1. **Bukti *Shortcut Learning* pada `ConvNeXt-Tiny (From Scratch)`**:
+   - Pada **`Daun`**, meskipun model menebak benar dengan keyakinan tinggi (`98.3%`), peta aktivasi memperlihatkan **empat titik hotspot terang tepat di keempat sudut area *padding*/latar luar daun**, menandakan ketergantungan sebagian fitur terhadap artefak tepi bingkai citra.
+   - Pada **`Kematangan`**, aktivasi melebar secara horizontal melintasi **batang pohon latar belakang hingga menembus area *padding* hitam di sisi kiri**, jauh keluar dari area propagul.
+2. **Fokus Anatomis Bersih pada Model *Pretrained* (`DINOv3` & `Next-ViT`)**:
+   - Pada **`Daun`**, baik `DINOv3-ConvNeXt-Tiny` (`97.3%`) maupun `Next-ViT-Small` (`95.3%`) memusatkan fokus merah–kuning secara rapat pada **helaian, pertulangan, serta tepi ujung daun**, bebas dari artefak *padding* abu-abu.
+   - Pada **`Kematangan`**, `DINOv3-ConvNeXt-Tiny` (`97.2%`) dan `Next-ViT-Small` (`97.5%`) secara independen mengunci **bagian kepala buah/kotiledon di ujung atas propagul** sebagai pusat informasi kematangan serta mengabaikan latar hutan di sekelilingnya.
+   - Pada **`Buah`**, `Next-ViT-Small` (`98.0%`) menyorot titik merah presisi tepat di **pangkal/leher propagul** yang merupakan ciri morfologis pembeda utama *Mucronata* dan *Stylosa*. *(Catatan teknis: pada `buah_dinov3` versi `256×256` terdahulu, peta aktivasi Grad-CAM tampak datar biru akibat gradien layer `Conv2d` akhir terpotong operasi `ReLU` pada objek sangat pipih; pembaruan `gradcam_comparison.png` disarankan dijalankan kembali setelah `buah_scratch` selesai agar merefleksikan model `buah_dinov3` `384×384` dan `buah_scratch` terbaru.)*
 
 > **[TEMPAT GAMBAR 3.7]**  
 > *Tempelkan grid perbandingan peta aktivasi Grad-CAM antar ketiga model untuk ketiga dataset (`gradcam_comparison.png`).*  
@@ -386,26 +391,26 @@ Pelatihan jaringan berkapasitas `27.82 juta` parameter dari inisialisasi acak sa
 ---
 
 ### 3.5 Refleksi, Kendala Teknis dan Solusi (*Reflection & Challenges*)
-1. **Ketidakstabilan Pelatihan *From Scratch***: Inisialisasi acak `ConvNeXt-Tiny` pada ratusan citra sempat mengalami *mode collapse* akibat *learning rate* dan *weight decay* yang terlalu agresif. Masalah teratasi melalui *Linear Warmup*, penurunan LR (`1.5×10⁻⁴`), *gradient clipping*, serta pemilihan resolusi `384×384`.
-2. **Penanganan Rasio Aspek Ekstrem & Kebocoran Data**: *Squashing* langsung pada buah berasio `8.5:1` merusak bentuk morfologis, sementara data daun teraugmentasi berisiko membocorkan informasi validasi. Penerapan *Letterbox Padding* dan penggunaan data murni asli memastikan evaluasi berjalan objektif.
-3. **Efisiensi Penghentian Dini (*Early Stopping*) pada Model *Pretrained***: Ketika *validation F1-score* telah menyentuh `1.0000` di epoch awal (seperti pada `Next-ViT-Small`), perbaikan *validation loss* yang sangat mikroskopis (`< 5×10⁻⁴`) berpotensi membuat pelatihan terus berjalan hingga batas maksimum epoch tanpa peningkatan akurasi berarti. Penetapan ambang *delta loss* yang cukup ketat membantu menghemat waktu komputasi GPU.
+1. **Ketidakstabilan & Beban Komputasi Pelatihan *From Scratch***: Inisialisasi acak `ConvNeXt-Tiny` sempat mengalami *mode collapse* akibat *learning rate* dan *weight decay* yang terlalu agresif, serta memakan waktu hingga `139 menit` pada GPU `Tesla T4` untuk `Kematangan`. Penyetelan *Linear Warmup*, penurunan LR (`1.5×10⁻⁴`–`2×10⁻⁴`), *gradient clipping*, dan resolusi `384×384` berhasil menstabilkan konvergensi, sementara *Grad-CAM* menyoroti bahwa keterbatasan jumlah data tetap berpotensi menimbulkan *shortcut learning* pada *From Scratch*.
+2. **Penanganan Rasio Aspek Ekstrem & Kebocoran Data**: *Squashing* langsung pada buah berasio `8.5:1` merusak proporsi morfologis, sedangkan peningkatan resolusi `DINOv3` dari `256×256` ke `384×384` serta penyelarasan augmentasi `Buah` (`vflip=0.5`, `rot=±5°`) menaikkan akurasi menjadi `100.00%` (`0/272` salah). Pada `Daun`, penggunaan murni data asli (`825` citra) mencegah kebocoran evaluasi akibat salinan augmentasi di disk.
+3. **Efisiensi *Early Stopping* vs Latensi Inferensi**: Pada model *pretrained*, akurasi validasi `100%` sering tercapai di bawah Epoch `10`. Kriteria seleksi berbasis `Val Macro F1` dengan *tie-breaker* `Val Loss` menghentikan pelatihan secara adaptif pada Epoch `14–26`, dan pengukuran kecepatan inferensi mengonfirmasi bahwa `DINOv3-ConvNeXt-Tiny` unggul ~`2×` lebih cepat daripada `Next-ViT-Small` pada resolusi setara.
 
 ---
 
 ## BAB IV — PENUTUP
 
 ### 4.1 Kesimpulan
-1. Desain pra-pemrosesan dan augmentasi yang adaptif per domain—*Letterbox Padding* berwarna hitam untuk `Buah`/`Kematangan`, *padding* dan rotasi penuh berbasis warna median tepi untuk `Daun`, serta penonaktifan *color jitter* pada `Kematangan`—berhasil mempertahankan ciri biologis utama di seluruh dataset.
-2. Pada evaluasi menyeluruh `3 Dataset × 3 Arsitektur`:
-   - **`DINOv3-ConvNeXt-Tiny`** memberikan performa keseluruhan paling konsisten (rata-rata **`99.77%`**: Buah `99.63%`, Daun `100.00%`, Kematangan `99.69%`) dengan kecepatan konvergensi tercepat (`6–13` epoch).
-   - **`Next-ViT-Small`** menunjukkan keunggulan arsitektur hibrida konvolusi–atensi pada resolusi `384×384` dengan menyapu bersih akurasi **`100.00%`** pada `Buah` dan `Daun`, serta **`99.06%`** pada `Kematangan` (rata-rata **`99.69%`**).
-   - **`ConvNeXt-Tiny (From Scratch)`** membuktikan bahwa tanpa bobot *pretraining* pun model mampu mencapai akurasi tinggi setelah penyetelan studi ablasi: **`98.53%`** pada `Buah` (`98.90%` pada resep ablasi V3), **`96.39%`** pada `Daun`, dan **`99.38%`** pada `Kematangan`.
-3. Studi ablasi dan analisis kesalahan mengonfirmasi bahwa faktor utama pembatas performa di `From Scratch` adalah ketersediaan jumlah sampel latih per kelas (terlihat pada 4 kelas `Daun`), sedangkan di tugas `Kematangan`, kesalahan tunggal berasal dari sampel warna transisi alami.
+1. Desain pra-pemrosesan dan augmentasi yang adaptif per domain—*Letterbox Padding* hitam pada `384×384` untuk `Buah`/`Kematangan`, *padding* dan rotasi penuh berbasis warna median tepi untuk `Daun`, serta penonaktifan *color jitter* pada `Kematangan`—berhasil menjaga ciri biologis utama dan mencegah kebocoran data.
+2. Pada evaluasi **`8` dari `9` eksperimen** yang telah selesai di GPU `NVIDIA Tesla T4`:
+   - **`DINOv3-ConvNeXt-Tiny`** menjadi arsitektur terbaik secara menyeluruh dengan rata-rata akurasi **`99.90%`** (**`100.00%`** pada `Buah` [`0/272`], **`100.00%`** pada `Daun` [`0/166`], dan **`99.69%`** pada `Kematangan` [`1/320`]), konvergensi tercepat (`7–9` epoch terbaik), inferensi tercepat pada resolusi `384×384` (`14.07–16.16 ms/img`), serta peta aktivasi *Grad-CAM* yang terpusat rapi pada anatomi mangrove.
+   - **`Next-ViT-Small`** membuktikan keandalan arsitektur hibrida CNN–Transformer dengan rata-rata akurasi **`99.79%`** (**`100.00%`** pada `Buah` & `Daun`, **`99.38%`** pada `Kematangan`), dengan kompensasi waktu inferensi yang lebih lama (`27.11–29.30 ms/img`).
+   - **`ConvNeXt-Tiny (From Scratch)`** mencatat **`95.18%`** pada `Daun` (`8/166` salah, `Best Ep 156`, `53 mnt 14 dtk`) dan **`98.75%`** pada `Kematangan` (`4/320` salah, `Best Ep 64`, `139 mnt 54 dtk`), sementara eksekusi akhir pada `Buah` masih menunggu penyelesaian.
+3. Analisis visual *Grad-CAM* menegaskan bahwa kesetaraan angka *confidence* tinggi tidak otomatis menjamin keandalan fitur: model *From Scratch* terbukti lebih rentan menyerap artefak *padding* dan latar belakang (*shortcut learning*), sedangkan *transfer learning* (`DINOv3` dan `Next-ViT`) memusatkan fokus pada organ anatomis mangrove yang relevan.
 
 ### 4.2 Saran dan Pengembangan Lanjutan (*Future Improvement*)
-1. **Inklusi Kelas Penuh & Data Transisi**: Mengikutsertakan kembali kelas `3 Mendekati Matang` pada skenario evaluasi 3-kelas `Kematangan` serta menambah citra lapangan pada zona transisi warna.
-2. **Validasi Silang (*K-Fold Cross-Validation*) & *Test-Time Augmentation (TTA)***: Menerapkan *5-Fold Stratified CV* untuk menguji varians performa serta menguji *TTA* ringan guna meningkatkan ketahanan prediksi pada sampel perbatasan.
-3. **Optimasi Deployment**: Mengonversi model terbaik ke format ringan (*ONNX* atau *TorchScript/TFLite*) agar siap diintegrasikan ke aplikasi pemantauan mangrove di lapangan.
+1. **Penyelesaian Eksperimen `Buah (From Scratch)` & Pembaruan Visualisasi Terpadu**: Melengkapi eksekusi `buah_scratch` agar matriks evaluasi `3×3`, `global_comparison_chart.png`, dan `gradcam_comparison.png` terisi penuh `9/9` model pada kondisi konfigurasi terakhir.
+2. **Inklusi Kelas Penuh & Data Transisi**: Mengikutsertakan kembali kelas `3 Mendekati Matang` pada skenario evaluasi 3-kelas `Kematangan` serta menambah citra lapangan pada zona peralihan warna seperti kasus `m_mentah (351).jpg`.
+3. **Validasi Silang (*K-Fold Cross-Validation*) & Optimasi Deployment**: Menerapkan *5-Fold Stratified CV* untuk mengukur stabilitas varians antar-lipatan serta mengonversi model terbaik (`DINOv3-ConvNeXt-Tiny`) ke format *ONNX* atau *TorchScript/TFLite* guna deployment aplikasi identifikasi mangrove lapangan.
 
 ---
 
